@@ -176,6 +176,12 @@ as `mozello.lv` or `shopify.com`, hashtag, inflection or Latvian spelling such a
 is always a lead at the configured `HARKEN_LEAD_MIN_SCORE`, even when the classifier scored it
 lower. Non-Latvian posts are still rejected. The domains are also searched as separate keywords.
 
+Social search APIs match whole words and do not support prefix wildcards such as `e-veikal*`,
+so the profile searches every case form of `e-veikals`, `internetveikals` and
+`interneta veikals` (for example `e-veikalā`, `e-veikaliem`, `internetveikalus`). The forms are
+generated from `STORE_NOUN_STEMS` in `src/harken/lead_profiles.py`; add a stem there to cover
+another noun of the same declension.
+
 Exclude Primovezo/team-owned social accounts from lead classification and email delivery:
 
 ```dotenv

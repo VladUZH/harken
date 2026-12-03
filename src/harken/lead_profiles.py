@@ -36,7 +36,7 @@ PRIMOVEZO_LEAD_KEYWORDS: tuple[tuple[str, str], ...] = (
 
 # Broader Latvian discovery queries for finding useful ecommerce conversations,
 # not just posts that already contain explicit buying-intent wording.
-PRIMOVEZO_DISCOVERY_KEYWORDS: tuple[tuple[str, str], ...] = (
+_BASE_DISCOVERY_KEYWORDS: tuple[tuple[str, str], ...] = (
     ("discovery", "Shopify"),
     ("discovery", "WooCommerce"),
     ("discovery", "Mozello"),
@@ -71,6 +71,39 @@ PRIMOVEZO_DISCOVERY_KEYWORDS: tuple[tuple[str, str], ...] = (
     ("discovery", "mozello.lv"),
     ("discovery", "mozello.com"),
     ("discovery", "shopify.com"),
+)
+
+
+# Social search APIs match whole words and support no prefix wildcard, so every
+# case form of the store nouns is searched explicitly ("veikals" is a
+# second-declension noun; the genitive plural equals the accusative singular).
+STORE_NOUN_STEMS: tuple[str, ...] = ("e-veikal", "internetveikal", "interneta veikal")
+STORE_NOUN_ENDINGS: tuple[str, ...] = ("s", "a", "am", "u", "ā", "i", "iem", "us", "os")
+
+
+def store_noun_forms(stem: str) -> tuple[str, ...]:
+    """Return every singular and plural case form of a "-veikals" noun stem."""
+    return tuple(stem + ending for ending in STORE_NOUN_ENDINGS)
+
+
+def _with_store_noun_forms(
+    keywords: tuple[tuple[str, str], ...],
+    *,
+    existing: tuple[tuple[str, str], ...],
+) -> tuple[tuple[str, str], ...]:
+    seen = {query.casefold() for _, query in (*existing, *keywords)}
+    added: list[tuple[str, str]] = []
+    for stem in STORE_NOUN_STEMS:
+        for form in store_noun_forms(stem):
+            if form.casefold() not in seen:
+                seen.add(form.casefold())
+                added.append(("discovery", form))
+    return (*keywords, *added)
+
+
+PRIMOVEZO_DISCOVERY_KEYWORDS: tuple[tuple[str, str], ...] = _with_store_noun_forms(
+    _BASE_DISCOVERY_KEYWORDS,
+    existing=PRIMOVEZO_LEAD_KEYWORDS,
 )
 
 

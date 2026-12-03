@@ -85,11 +85,31 @@ def _profile_queries():
 PLATFORM_DOMAIN_QUERIES = ("mozello.lv", "mozello.com", "shopify.com")
 
 
-def test_profile_has_60_unique_queries():
+STORE_NOUN_FORMS = tuple(
+    stem + ending
+    for stem in ("e-veikal", "internetveikal", "interneta veikal")
+    for ending in ("s", "a", "am", "u", "ā", "i", "iem", "us", "os")
+)
+
+
+def test_profile_has_81_unique_queries():
     queries = _profile_queries()
-    assert len(queries) == 60
-    assert len(set(queries)) == 60
-    assert len({query.casefold() for query in queries}) == 60
+    assert len(queries) == 81
+    assert len(set(queries)) == 81
+    assert len({query.casefold() for query in queries}) == 81
+
+
+def test_profile_searches_every_case_form_of_store_nouns():
+    queries = set(_profile_queries())
+    assert len(STORE_NOUN_FORMS) == 27
+    assert set(STORE_NOUN_FORMS) <= queries
+    assert {"e-veikalā", "e-veikaliem", "internetveikalos", "interneta veikalus"} <= queries
+
+
+def test_generated_store_noun_forms_are_discovery_queries():
+    generated = set(STORE_NOUN_FORMS) - set(ORIGINAL_QUERIES) - set(ADDED_QUERIES)
+    assert len(generated) == 21
+    assert {("discovery", form) for form in generated} <= set(PRIMOVEZO_DISCOVERY_KEYWORDS)
 
 
 def test_profile_keeps_every_original_query():
@@ -100,7 +120,10 @@ def test_profile_contains_every_added_query_verbatim():
     assert len(ADDED_QUERIES) == 30
     assert set(ADDED_QUERIES) <= set(_profile_queries())
     assert set(_profile_queries()) == (
-        set(ORIGINAL_QUERIES) | set(ADDED_QUERIES) | set(PLATFORM_DOMAIN_QUERIES)
+        set(ORIGINAL_QUERIES)
+        | set(ADDED_QUERIES)
+        | set(PLATFORM_DOMAIN_QUERIES)
+        | set(STORE_NOUN_FORMS)
     )
 
 
@@ -195,4 +218,4 @@ def test_primovezo_runner_scans_every_query_on_bluesky_and_threads(tmp_path, mon
     assert [query for query, _, _ in calls] == _profile_queries()
     assert all(sources == ("bluesky", "threads") for _, sources, _ in calls)
     assert all(not fallback for _, _, fallback in calls)
-    assert "60 Latvian intent keywords" in result.output
+    assert "81 Latvian intent keywords" in result.output
