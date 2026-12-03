@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 
+from harken.lead_profiles import mentions_watched_platform
 from harken.llm.base import LLMProvider
 from harken.models import Mention
 
@@ -15,8 +16,17 @@ _ALLOWED_CATEGORIES = {
 }
 
 
-def classify_leads(mentions: list[Mention], provider: LLMProvider) -> None:
-    """Annotate mentions with conservative commercial-intent fields."""
+def classify_leads(
+    mentions: list[Mention],
+    provider: LLMProvider,
+    *,
+    platform_min_score: int = 70,
+) -> None:
+    """Annotate mentions with conservative commercial-intent fields.
+
+    Latvian posts that mention Mozello or Shopify are always kept as relevant
+    with at least ``platform_min_score``, whatever score the model gave.
+    """
     if not mentions:
         return
     if not getattr(provider, "available", False):
@@ -62,7 +72,11 @@ def classify_leads(mentions: list[Mention], provider: LLMProvider) -> None:
             "would be natural and genuinely relevant. Conversation opportunities include asking "
             "for or comparing Shopify/WooCommerce/Etsy alternatives, discussing platform choice, "
             "migration pain, dissatisfaction with an ecommerce platform, or recommendations for "
-            "selling online. Do NOT qualify a post merely because it contains a brand name. "
+            "selling online. Do NOT qualify a post merely because it contains a brand name, "
+            "with one exception: a Latvian-language post or conversation that mentions Mozello "
+            "or Shopify in any form (name, domain such as mozello.lv or shopify.com, hashtag, "
+            "or Latvian spelling) is always relevant, at least a conversation opportunity "
+            "with score 70 or more, because Primovezo competes directly with both. "
             "Website work by itself is NOT relevant. WordPress development by itself is NOT "
             "relevant. Community management, accounting, generic business automation, news, jobs, "
             "courses, unrelated discussion, and providers advertising their own services are NOT "
@@ -103,11 +117,37 @@ def classify_leads(mentions: list[Mention], provider: LLMProvider) -> None:
 
     for mention in mentions:
         prediction = predictions[mention.id]
+        if prediction["market_lv"] and _mentions_platform(mention):
+            _apply_platform_floor(prediction, platform_min_score)
         mention.lead_relevant = prediction["relevant"]
         mention.lead_score = prediction["score"]
         mention.lead_category = prediction["category"]
         mention.lead_reason = prediction["reason_lv"]
         mention.suggested_reply = prediction["reply_lv"]
+
+
+def _mentions_platform(mention: Mention) -> bool:
+    return mentions_watched_platform(
+        mention.content,
+        *(item.text for item in mention.conversation),
+    )
+
+
+def _apply_platform_floor(prediction: dict, min_score: int) -> None:
+    if prediction["relevant"] and prediction["score"] >= min_score:
+        return
+    prediction["relevant"] = True
+    prediction["score"] = max(prediction["score"], min(min_score, 100))
+    if prediction["category"] == "other":
+        prediction["category"] = "conversation"
+    prediction["reason_lv"] = _join_reason(
+        "Latviešu ieraksts piemin Mozello vai Shopify.", prediction["reason_lv"]
+    )
+
+
+def _join_reason(prefix: str, reason: str) -> str:
+    combined = f"{prefix} {reason}".strip() if reason else prefix
+    return combined[:600]
 
 
 def _validated_prediction(value: object) -> dict:

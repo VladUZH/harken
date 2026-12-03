@@ -2,10 +2,15 @@
 
 from types import SimpleNamespace
 
+import pytest
 from typer.testing import CliRunner
 
 from harken import cli
-from harken.lead_profiles import PRIMOVEZO_DISCOVERY_KEYWORDS, PRIMOVEZO_LEAD_KEYWORDS
+from harken.lead_profiles import (
+    PRIMOVEZO_DISCOVERY_KEYWORDS,
+    PRIMOVEZO_LEAD_KEYWORDS,
+    mentions_watched_platform,
+)
 
 runner = CliRunner()
 
@@ -77,11 +82,14 @@ def _profile_queries():
     return [query for _, query in (*PRIMOVEZO_LEAD_KEYWORDS, *PRIMOVEZO_DISCOVERY_KEYWORDS)]
 
 
-def test_profile_has_57_unique_queries():
+PLATFORM_DOMAIN_QUERIES = ("mozello.lv", "mozello.com", "shopify.com")
+
+
+def test_profile_has_60_unique_queries():
     queries = _profile_queries()
-    assert len(queries) == 57
-    assert len(set(queries)) == 57
-    assert len({query.casefold() for query in queries}) == 57
+    assert len(queries) == 60
+    assert len(set(queries)) == 60
+    assert len({query.casefold() for query in queries}) == 60
 
 
 def test_profile_keeps_every_original_query():
@@ -91,7 +99,43 @@ def test_profile_keeps_every_original_query():
 def test_profile_contains_every_added_query_verbatim():
     assert len(ADDED_QUERIES) == 30
     assert set(ADDED_QUERIES) <= set(_profile_queries())
-    assert set(_profile_queries()) == set(ORIGINAL_QUERIES) | set(ADDED_QUERIES)
+    assert set(_profile_queries()) == (
+        set(ORIGINAL_QUERIES) | set(ADDED_QUERIES) | set(PLATFORM_DOMAIN_QUERIES)
+    )
+
+
+def test_profile_searches_platform_domains_as_discovery():
+    assert {("discovery", query) for query in PLATFORM_DOMAIN_QUERIES} <= set(
+        PRIMOVEZO_DISCOVERY_KEYWORDS
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Kur labāk veidot mozello.lv, vai shopify.com ?",
+        "Man šobrīd ir mozello bezmaksas versija",
+        "MOZELLO",
+        "Pārgāju no Mozello uz ko citu",
+        "#mozello",
+        "https://www.mozello.com/lv/",
+        "Shopify",
+        "Shopifā ir dārgi",
+        "Šopifajs man nepatīk",
+        "šopifaja cenas",
+        "https://shopify.com/pricing",
+    ],
+)
+def test_watched_platform_matches_every_form(text):
+    assert mentions_watched_platform(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Gribu interneta veikalu", "WooCommerce problēmas", "Etsy komisijas", "", None],
+)
+def test_watched_platform_ignores_other_text(text):
+    assert not mentions_watched_platform(text)
 
 
 def test_profile_groups_are_unchanged():
@@ -151,4 +195,4 @@ def test_primovezo_runner_scans_every_query_on_bluesky_and_threads(tmp_path, mon
     assert [query for query, _, _ in calls] == _profile_queries()
     assert all(sources == ("bluesky", "threads") for _, sources, _ in calls)
     assert all(not fallback for _, _, fallback in calls)
-    assert "57 Latvian intent keywords" in result.output
+    assert "60 Latvian intent keywords" in result.output

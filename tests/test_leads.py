@@ -167,6 +167,151 @@ def test_classify_leads_rejects_incomplete_provider_response():
         classify_leads([_mention("need ecommerce")], IncompleteProvider())
 
 
+MYMADISAY_POST = (
+    "Tiem kas paši ir veidojuši savas mājaslapas.\n"
+    "Kur Tev liekas labāk veidot mozello.lv, vai shopify.com ?\n"
+    "Man šobrīd ir mozello bezmaksas versija, bet liekas ka tā ir neparocīga un "
+    "klientam sarežģīta.\n"
+    "Piebildīšu, ka esmu pašnodarbināta persona, bez īpašā pvn statusa."
+)
+
+
+class _RejectingProvider:
+    """Model that rejects every post, as a conservative classifier may do."""
+
+    available = True
+
+    def __init__(self, market_lv: bool = True):
+        self.market_lv = market_lv
+        self.prompts: list[str] = []
+
+    def complete(self, prompt, system=None, max_tokens=1024):
+        self.prompts.append(prompt)
+        records = json.loads(prompt.split("\n\n")[-1])
+        return json.dumps(
+            {
+                record["id"]: {
+                    "market_lv": self.market_lv,
+                    "relevant": False,
+                    "score": 35,
+                    "category": "other",
+                    "reason_lv": "Mājaslapas izveide pati par sevi nav e-komercija.",
+                    "reply_lv": "",
+                }
+                for record in records
+            }
+        )
+
+
+def test_latvian_mozello_shopify_post_is_always_a_lead():
+    mention = _mention(MYMADISAY_POST)
+    provider = _RejectingProvider()
+
+    classify_leads([mention], provider, platform_min_score=75)
+
+    assert mention.lead_relevant is True
+    assert mention.lead_score == 75
+    assert mention.lead_category == "conversation"
+    assert mention.lead_reason.startswith("Latviešu ieraksts piemin Mozello vai Shopify.")
+    assert "mozello.lv or shopify.com" in provider.prompts[0]
+
+
+def test_platform_floor_keeps_a_higher_model_score():
+    class HighScoreProvider(_RejectingProvider):
+        def complete(self, prompt, system=None, max_tokens=1024):
+            records = json.loads(prompt.split("\n\n")[-1])
+            return json.dumps(
+                {
+                    record["id"]: {
+                        "market_lv": True,
+                        "relevant": True,
+                        "score": 91,
+                        "category": "ecommerce",
+                        "reason_lv": "Izvēlas e-veikala platformu.",
+                        "reply_lv": "Var apskatīt arī Primovezo.",
+                    }
+                    for record in records
+                }
+            )
+
+    mention = _mention("Šopifajs vai Mozello?")
+    classify_leads([mention], HighScoreProvider())
+
+    assert mention.lead_score == 91
+    assert mention.lead_category == "ecommerce"
+    assert mention.lead_reason == "Izvēlas e-veikala platformu."
+
+
+def test_platform_mention_in_conversation_reply_counts():
+    from harken.models import ConversationPost
+
+    mention = _mention("Kurā platformā veidojāt savu veikalu?")
+    mention.conversation = [
+        ConversationPost(id="root", text=mention.text, created_at=mention.created_at),
+        ConversationPost(
+            id="r1",
+            text="Es lietoju Mozello",
+            created_at=mention.created_at,
+            depth=1,
+            matched=True,
+        ),
+    ]
+    classify_leads([mention], _RejectingProvider())
+
+    assert mention.lead_relevant is True
+    assert mention.lead_score == 70
+
+
+def test_non_latvian_platform_post_stays_irrelevant():
+    mention = _mention("Which is better, Mozello or Shopify?")
+    classify_leads([mention], _RejectingProvider(market_lv=False))
+
+    assert mention.lead_relevant is False
+    assert mention.lead_score == 35
+    assert mention.lead_category == "other"
+
+
+def test_pipeline_alerts_latvian_mozello_post_rejected_by_model(tmp_path, monkeypatch):
+    from harken.sources import REGISTRY
+
+    class MozelloSource:
+        def __init__(self, **options):
+            pass
+
+        def fetch(self, query, limit=50):
+            return [
+                Mention(
+                    source="leadtest",
+                    query=query,
+                    author="mymadisay",
+                    text=MYMADISAY_POST,
+                    url="https://www.threads.com/@mymadisay/post/1",
+                    created_at=datetime.now(timezone.utc),
+                )
+            ]
+
+    monkeypatch.setitem(REGISTRY, "leadtest", MozelloSource)
+    monkeypatch.setattr("harken.pipeline.get_provider", lambda name: _RejectingProvider())
+
+    pipe = Pipeline(
+        Config(
+            db_path=str(tmp_path / "leads.db"),
+            sources=["leadtest"],
+            lead_enabled=True,
+            lead_min_score=80,
+            lead_llm_provider="test",
+            lead_fallback_alerts=False,
+        )
+    )
+    result = pipe.track("Mozello")
+
+    assert result.lead_analysis_error is None
+    assert result.lead_candidates == 1
+    assert result.lead_candidate_mentions[0].author == "mymadisay"
+    assert result.lead_candidate_mentions[0].lead_score == 80
+    pipe.close()
+
+
 def test_pipeline_persists_lead_analysis_for_new_mentions(tmp_path, monkeypatch):
     from harken.sources import REGISTRY
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 PRIMOVEZO_LEAD_KEYWORDS: tuple[tuple[str, str], ...] = (
     ("ecommerce", "meklēju interneta veikalu"),
     ("ecommerce", "vajag interneta veikalu"),
@@ -66,4 +68,18 @@ PRIMOVEZO_DISCOVERY_KEYWORDS: tuple[tuple[str, str], ...] = (
     ("discovery", "WooCommerce problēmas"),
     ("discovery", "Mozello ierobežojumi"),
     ("discovery", "Etsy komisijas"),
+    ("discovery", "mozello.lv"),
+    ("discovery", "mozello.com"),
+    ("discovery", "shopify.com"),
 )
+
+
+# Matches Mozello and Shopify in any written form: plain names, domains
+# (mozello.lv, shopify.com), hashtags, inflections and Latvian phonetic
+# spellings such as "Šopifajs".
+_PLATFORM_MENTION = re.compile(r"m[o0]zell|(?:sh|š|s)opif", re.IGNORECASE)
+
+
+def mentions_watched_platform(*texts: str | None) -> bool:
+    """Return True when any text mentions Mozello or Shopify in any form."""
+    return any(text and _PLATFORM_MENTION.search(text) for text in texts)
