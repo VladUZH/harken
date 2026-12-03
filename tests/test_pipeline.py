@@ -308,7 +308,7 @@ def test_pipeline_excludes_owned_authors_before_lead_classification(tmp_path, mo
 
     classified = []
 
-    def fake_classify(mentions, provider):
+    def fake_classify(mentions, provider, **kwargs):
         classified.extend(mention.author for mention in mentions)
         for mention in mentions:
             mention.lead_relevant = True

@@ -530,7 +530,7 @@ class Pipeline:
                     f"{self.config.lead_llm_provider} provider is unavailable; "
                     "check its credentials"
                 )
-            classify_leads(mentions, provider)
+            classify_leads(mentions, provider, platform_min_score=self.config.lead_min_score)
             return None
         except Exception as exc:
             http_status = _http_status(exc)

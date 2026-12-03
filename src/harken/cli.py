@@ -1090,7 +1090,7 @@ def leads_reclassify(
             mentions = store.mentions(query=query, limit=None)
             if not mentions:
                 continue
-            classify_leads(mentions, provider)
+            classify_leads(mentions, provider, platform_min_score=cfg.lead_min_score)
             store.save_lead_analysis(mentions)
             total += len(mentions)
             relevant += sum(

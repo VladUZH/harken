@@ -171,6 +171,11 @@ The scan stores qualified leads even if Resend is not configured. With Resend
 configured, the full scan sends one de-duplicated internal digest only when
 there are new or previously queued qualified leads.
 
+A Latvian post or conversation that mentions Mozello or Shopify in any form (name, domain such
+as `mozello.lv` or `shopify.com`, hashtag, inflection or Latvian spelling such as "Šopifajs")
+is always a lead at the configured `HARKEN_LEAD_MIN_SCORE`, even when the classifier scored it
+lower. Non-Latvian posts are still rejected. The domains are also searched as separate keywords.
+
 Exclude Primovezo/team-owned social accounts from lead classification and email delivery:
 
 ```dotenv
